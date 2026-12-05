@@ -1,0 +1,14 @@
+# Environment variables
+.env
+
+# Binaries / Executables
+*.exe
+project.exe
+check_db.go
+
+# Node modules / Build outputs (if any)
+node_modules/
+dist/
+build/
+frontend/node_modules/
+frontend/dist/

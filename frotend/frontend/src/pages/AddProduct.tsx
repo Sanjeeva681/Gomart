@@ -35,7 +35,7 @@ const AddProduct: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:4000/products', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/products', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

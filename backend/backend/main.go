@@ -96,7 +96,7 @@ func main() {
 	app := fiber.New()
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: "*",
+		AllowOrigins: "https://gomart-frontend.vercel.app,http://localhost:5173",
 		AllowHeaders: "Origin, Content-Type, Accept, Authorization",
 	}))
 

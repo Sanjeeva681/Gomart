@@ -29,8 +29,8 @@ const Products: React.FC = () => {
     const fetchProducts = async () => {
       try {
         const [prodRes, revRes] = await Promise.all([
-          fetch('http://localhost:4000/products?limit=100'),
-          fetch('http://localhost:4000/reviews?type=product'),
+          fetch('https://gomart-ifwm.onrender.com/products?limit=100'),
+          fetch('https://gomart-ifwm.onrender.com/reviews?type=product'),
         ]);
         if (prodRes.ok) {
           const data = await prodRes.json();
@@ -77,7 +77,7 @@ const Products: React.FC = () => {
     
     setAddingToCart(productId);
     try {
-      const response = await fetch('http://localhost:4000/cart/add', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/cart/add', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

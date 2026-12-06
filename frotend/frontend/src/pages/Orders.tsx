@@ -42,7 +42,7 @@ const OrdersPage: React.FC = () => {
     const fetchOrders = async () => {
       if (!user) return;
       try {
-        const response = await fetch(`http://localhost:4000/orders/get/order?user_id=${user.id}`, {
+        const response = await fetch(`https://gomart-ifwm.onrender.com/orders/get/order?user_id=${user.id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         

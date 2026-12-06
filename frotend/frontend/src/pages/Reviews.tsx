@@ -13,7 +13,7 @@ const Reviews: React.FC = () => {
   useEffect(() => {
     const fetchReviews = async () => {
       try {
-        const res = await fetch('http://localhost:4000/reviews');
+        const res = await fetch('https://gomart-ifwm.onrender.com/reviews');
         if (res.ok) {
           const data = await res.json();
           setReviews(Array.isArray(data.reviews) ? data.reviews : []);

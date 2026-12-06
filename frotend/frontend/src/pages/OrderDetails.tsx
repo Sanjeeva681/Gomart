@@ -73,7 +73,7 @@ const OrderDetails: React.FC = () => {
       try {
         // We fetch all orders and find the specific one 
         // since there's no dedicated GET /order/:id endpoint yet
-        const response = await fetch(`http://localhost:4000/orders/get/order?user_id=${user.id}`, {
+        const response = await fetch(`https://gomart-ifwm.onrender.com/orders/get/order?user_id=${user.id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         
@@ -91,7 +91,7 @@ const OrderDetails: React.FC = () => {
           if (foundOrder) {
             setOrder(foundOrder);
             try {
-              const revRes = await fetch(`http://localhost:4000/orders/${id}/reviews`, {
+              const revRes = await fetch(`https://gomart-ifwm.onrender.com/orders/${id}/reviews`, {
                 headers: { 'Authorization': `Bearer ${token}` }
               });
               if (revRes.ok) {
@@ -120,7 +120,7 @@ const OrderDetails: React.FC = () => {
   const handlePayment = async () => {
     setPaying(true);
     try {
-      const response = await fetch('http://localhost:4000/payment', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/payment', {
         method: 'POST',
         headers: { 
           'Authorization': `Bearer ${token}`,
@@ -144,7 +144,7 @@ const OrderDetails: React.FC = () => {
   const handleMarkReceived = async () => {
     setUpdating(true);
     try {
-      const response = await fetch(`http://localhost:4000/orders/${id}/receive`, {
+      const response = await fetch(`https://gomart-ifwm.onrender.com/orders/${id}/receive`, {
         method: 'PUT',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -177,7 +177,7 @@ const OrderDetails: React.FC = () => {
       return null;
     }
 
-    const response = await fetch('http://localhost:4000/reviews', {
+    const response = await fetch('https://gomart-ifwm.onrender.com/reviews', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,

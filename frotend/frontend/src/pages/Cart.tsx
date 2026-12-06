@@ -62,7 +62,7 @@ const CartPage: React.FC = () => {
   const fetchCart = async () => {
     if (!token) return;
     try {
-      const response = await fetch('http://localhost:4000/cart/get', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/cart/get', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (response.ok) {
@@ -92,7 +92,7 @@ const CartPage: React.FC = () => {
 
   const removeItem = async (itemId: number) => {
     try {
-      const response = await fetch(`http://localhost:4000/cart/remove/${itemId}`, {
+      const response = await fetch(`https://gomart-ifwm.onrender.com/cart/remove/${itemId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -109,7 +109,7 @@ const CartPage: React.FC = () => {
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
     try {
-      const response = await fetch('http://localhost:4000/cart/apply-coupon', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/cart/apply-coupon', {
         method: 'POST',
         headers: { 
           'Authorization': `Bearer ${token}`,
@@ -143,7 +143,7 @@ const CartPage: React.FC = () => {
     setProcessing(true);
     try {
       // The backend expects payment_method
-      const response = await fetch('http://localhost:4000/orders/order', {
+      const response = await fetch('https://gomart-ifwm.onrender.com/orders/order', {
         method: 'POST',
         headers: { 
           'Authorization': `Bearer ${token}`,

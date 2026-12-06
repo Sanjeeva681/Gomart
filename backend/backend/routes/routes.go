@@ -46,4 +46,10 @@ func SetupRoutes(app *fiber.App) {
 
 	//payment
 	app.Post("/payment", middleware.JWTProtected(), controllers.ProcessPayment)
+
+	// Reviews (public read for all Go-Mart users, protected write after delivery)
+	app.Get("/reviews", controllers.GetAllReviews)
+	app.Get("/products/:id/reviews", controllers.GetProductReviews)
+	app.Post("/reviews", middleware.JWTProtected(), controllers.CreateReview)
+	app.Get("/orders/:id/reviews", middleware.JWTProtected(), controllers.GetOrderReviews)
 }

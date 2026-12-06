@@ -1,15 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import StarRating from '../components/StarRating';
+import type { Review } from '../types/review';
+import { formatExpectedDelivery, formatINR, getProductImage, handleProductImageError } from '../utils/product';
 
 interface OrderItem {
   ID: number;
   ProductID: number;
   Quantity: number;
   Price: number;
+  ExpectedDeliveryAt?: string;
   Product: {
     title: string;
     description: string;
+    category?: string;
+    image_url?: string;
   };
 }
 
@@ -20,6 +26,7 @@ interface Order {
   DeliveryPartner?: string;
   DeliveryPhone?: string;
   TrackingStatus?: string;
+  ExpectedDeliveryAt?: string;
   Discount?: number;
   CouponCode?: string;
   CreatedAt: string;
@@ -29,35 +36,6 @@ interface Order {
     Status: string;
   };
 }
-
-const getProductImage = (title: string): string => {
-  const t = (title || '').toLowerCase();
-  if (t.includes('bag') || t.includes('backpack')) {
-    return 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('laptop') || t.includes('macbook') || t.includes('notebook')) {
-    return 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('television') || t.includes('tv') || t.includes('screen')) {
-    return 'https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('phone') || t.includes('iphone') || t.includes('mobile') || t.includes('smartphone')) {
-    return 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('tab') || t.includes('ipad') || t.includes('tablet')) {
-    return 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('earbuds') || t.includes('headphone') || t.includes('buds') || t.includes('audio')) {
-    return 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('watch') || t.includes('smartwatch')) {
-    return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('keyboard') || t.includes('keycap')) {
-    return 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=400&q=80';
-  }
-  return 'https://images.unsplash.com/photo-1525909002-1b0570d860d4?auto=format&fit=crop&w=400&q=80';
-};
 
 const OrderDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -70,7 +48,14 @@ const OrderDetails: React.FC = () => {
   
   const { token, user } = useAuth();
   const navigate = useNavigate();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [orderReviews, setOrderReviews] = useState<Review[]>([]);
+  const [deliveryRating, setDeliveryRating] = useState(5);
+  const [deliveryComment, setDeliveryComment] = useState('');
+  const [submittingDelivery, setSubmittingDelivery] = useState(false);
+  const [productForms, setProductForms] = useState<Record<number, { open: boolean; rating: number; comment: string }>>({});
+  const [submittingProductId, setSubmittingProductId] = useState<number | null>(null);
+  const [reviewNotice, setReviewNotice] = useState('');
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -105,6 +90,17 @@ const OrderDetails: React.FC = () => {
           const foundOrder = ordersList.find(o => o.ID === Number(id));
           if (foundOrder) {
             setOrder(foundOrder);
+            try {
+              const revRes = await fetch(`http://localhost:4000/orders/${id}/reviews`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+              });
+              if (revRes.ok) {
+                const revData = await revRes.json();
+                setOrderReviews(Array.isArray(revData.reviews) ? revData.reviews : []);
+              }
+            } catch (revErr) {
+              console.error(revErr);
+            }
           } else {
             setError('Order not found');
           }
@@ -170,6 +166,87 @@ const OrderDetails: React.FC = () => {
     }
   };
 
+  const submitReview = async (payload: {
+    review_type: 'product' | 'delivery';
+    product_id?: number;
+    rating: number;
+    comment: string;
+  }) => {
+    if (!payload.comment.trim()) {
+      alert('Please write a review comment before submitting.');
+      return null;
+    }
+
+    const response = await fetch('http://localhost:4000/reviews', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        order_id: Number(id),
+        ...payload,
+      }),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      alert(data.error || 'Failed to submit review');
+      return null;
+    }
+
+    if (data.review) {
+      setOrderReviews((prev) => [data.review, ...prev]);
+      setReviewNotice('Thank you! Your review is now visible to all Go-Mart users.');
+    }
+    return data.review as Review;
+  };
+
+  const handleSubmitDeliveryReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingDelivery(true);
+    try {
+      const created = await submitReview({
+        review_type: 'delivery',
+        rating: deliveryRating,
+        comment: deliveryComment,
+      });
+      if (created) {
+        setDeliveryComment('');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error communicating with server');
+    } finally {
+      setSubmittingDelivery(false);
+    }
+  };
+
+  const handleSubmitProductReview = async (e: React.FormEvent, productId: number) => {
+    e.preventDefault();
+    const form = productForms[productId] || { open: true, rating: 5, comment: '' };
+    setSubmittingProductId(productId);
+    try {
+      const created = await submitReview({
+        review_type: 'product',
+        product_id: productId,
+        rating: form.rating,
+        comment: form.comment,
+      });
+      if (created) {
+        setProductForms((prev) => ({
+          ...prev,
+          [productId]: { open: false, rating: 5, comment: '' },
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error communicating with server');
+    } finally {
+      setSubmittingProductId(null);
+    }
+  };
+
   if (loading) return <div style={{textAlign: 'center', marginTop: '4rem'}}>Loading order details...</div>;
 
   if (error || !order) {
@@ -190,6 +267,10 @@ const OrderDetails: React.FC = () => {
     if (elapsedSecs > 40) displayStatus = 'Out for Delivery';
     else if (elapsedSecs > 20) displayStatus = 'Shipped';
   }
+  const isDelivered = order.TrackingStatus === 'Delivered' || order.Status === 'success';
+  const deliveryReview = orderReviews.find((r) => r.review_type === 'delivery');
+  const getProductReview = (productId: number) =>
+    orderReviews.find((r) => r.review_type === 'product' && r.product_id === productId);
 
   return (
     <div className="cart-container">
@@ -207,6 +288,14 @@ const OrderDetails: React.FC = () => {
           <div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.25rem' }}>Order Status</div>
             <span className="badge">{order.Status || 'pending'}</span>
+          </div>
+          <div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '0.25rem' }}>Expected Delivery</div>
+            <div style={{ fontWeight: '600', color: isDelivered ? '#6ee7b7' : 'var(--text-main)' }}>
+              {isDelivered
+                ? 'Delivered'
+                : formatExpectedDelivery(order.ExpectedDeliveryAt, order.CreatedAt, order.ID)}
+            </div>
           </div>
           {order.Payment && (
             <>
@@ -248,44 +337,174 @@ const OrderDetails: React.FC = () => {
 
         {/* Delivery Partner */}
         {order.DeliveryPartner && (
-          <div className="delivery-card">
-            <div className="delivery-icon">
-              🚚
+          <div className="delivery-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+              <div className="delivery-icon">
+                🚚
+              </div>
+              <div>
+                <h3 style={{ marginBottom: '0.25rem' }}>Delivery Partner</h3>
+                <div style={{ fontSize: '1.1rem', fontWeight: '600' }}>{order.DeliveryPartner}</div>
+                <div style={{ color: 'var(--text-muted)' }}>{order.DeliveryPhone}</div>
+              </div>
             </div>
-            <div>
-              <h3 style={{ marginBottom: '0.25rem' }}>Delivery Partner</h3>
-              <div style={{ fontSize: '1.1rem', fontWeight: '600' }}>{order.DeliveryPartner}</div>
-              <div style={{ color: 'var(--text-muted)' }}>{order.DeliveryPhone}</div>
-            </div>
+
+            {isDelivered && (
+              <div className="review-inline-box">
+                {deliveryReview ? (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                      <span className="review-type-badge delivery">Your Delivery Partner Review</span>
+                      <StarRating rating={deliveryReview.rating} size="sm" />
+                    </div>
+                    <p style={{ marginTop: '0.5rem', color: 'var(--text-main)' }}>{deliveryReview.comment}</p>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitDeliveryReview}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                      <span style={{ fontWeight: 500 }}>Rate Delivery Partner ({order.DeliveryPartner})</span>
+                      <StarRating rating={deliveryRating} onChange={setDeliveryRating} />
+                    </div>
+                    <textarea
+                      className="form-input"
+                      rows={2}
+                      placeholder="How was the delivery speed and service?"
+                      value={deliveryComment}
+                      onChange={(e) => setDeliveryComment(e.target.value)}
+                      required
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        style={{ padding: '0.5rem 1.25rem', fontSize: '0.9rem' }}
+                        disabled={submittingDelivery}
+                      >
+                        {submittingDelivery ? 'Submitting...' : 'Submit Delivery Review'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {reviewNotice && (
+          <div className="review-success-banner">
+            <span>{reviewNotice}</span>
+            <Link to="/reviews" style={{ color: '#6ee7b7', fontWeight: 600 }}>View All Reviews &rarr;</Link>
           </div>
         )}
 
         <h3 style={{ marginBottom: '1.5rem' }}>Items</h3>
         <ul className="cart-list" style={{ listStyle: 'none', padding: 0 }}>
-          {order.Items && order.Items.map(item => (
-            <li key={item.ID} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                <div className="cart-item-image-container" style={{ width: '55px', height: '55px', borderRadius: '10px' }}>
-                  <img 
-                    src={getProductImage(item.Product ? item.Product.title : '')} 
-                    alt={item.Product ? item.Product.title : ''} 
-                    className="cart-item-image" 
-                  />
-                </div>
-                <div>
-                  <div style={{ fontWeight: '500', fontSize: '1.1rem' }}>
-                    {item.Product ? item.Product.title : `Product #${item.ProductID}`}
+          {order.Items && order.Items.map(item => {
+            const existingProductReview = getProductReview(item.ProductID);
+            const formState = productForms[item.ProductID] || { open: false, rating: 5, comment: '' };
+            return (
+              <li key={item.ID} style={{ padding: '1rem 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+                    <div className="cart-item-image-container" style={{ width: '55px', height: '55px', borderRadius: '10px' }}>
+                      <img 
+                        src={getProductImage(item.Product?.image_url, item.Product?.title, item.Product?.category)} 
+                        alt={item.Product ? item.Product.title : ''} 
+                        className="cart-item-image" 
+                        onError={(e) => handleProductImageError(e, item.Product?.title, item.Product?.category)}
+                      />
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: '500', fontSize: '1.1rem' }}>
+                        {item.Product ? item.Product.title : `Product #${item.ProductID}`}
+                      </div>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
+                        Qty: {item.Quantity} &times; {formatINR(item.Price)}
+                      </div>
+                      {!isDelivered && (
+                        <div style={{ color: '#6ee7b7', fontSize: '0.82rem', marginTop: '0.2rem' }}>
+                          Expected by: {formatExpectedDelivery(item.ExpectedDeliveryAt, order.CreatedAt, item.ProductID)}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-                    Qty: {item.Quantity} &times; ${item.Price.toFixed(2)}
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
+                      {formatINR(item.Quantity * item.Price)}
+                    </div>
+                    {isDelivered && !existingProductReview && (
+                      <button
+                        type="button"
+                        className="btn-link-review"
+                        onClick={() =>
+                          setProductForms((prev) => ({
+                            ...prev,
+                            [item.ProductID]: {
+                              open: !formState.open,
+                              rating: formState.rating,
+                              comment: formState.comment,
+                            },
+                          }))
+                        }
+                      >
+                        {formState.open ? 'Cancel' : 'Write Product Review'}
+                      </button>
+                    )}
                   </div>
                 </div>
-              </div>
-              <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
-                ${(item.Quantity * item.Price).toFixed(2)}
-              </div>
-            </li>
-          ))}
+
+                {isDelivered && existingProductReview && (
+                  <div className="review-inline-box" style={{ marginTop: '0.9rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                      <span className="review-type-badge product">Your Product Review</span>
+                      <StarRating rating={existingProductReview.rating} size="sm" />
+                    </div>
+                    <p style={{ marginTop: '0.5rem', color: 'var(--text-main)' }}>{existingProductReview.comment}</p>
+                  </div>
+                )}
+
+                {isDelivered && !existingProductReview && formState.open && (
+                  <form className="review-inline-box" style={{ marginTop: '0.9rem' }} onSubmit={(e) => handleSubmitProductReview(e, item.ProductID)}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                      <span style={{ fontWeight: 500 }}>Rate {item.Product ? item.Product.title : `Product #${item.ProductID}`}</span>
+                      <StarRating
+                        rating={formState.rating}
+                        onChange={(rating) =>
+                          setProductForms((prev) => ({
+                            ...prev,
+                            [item.ProductID]: { ...formState, rating },
+                          }))
+                        }
+                      />
+                    </div>
+                    <textarea
+                      className="form-input"
+                      rows={2}
+                      placeholder="Share what you liked or disliked about this product..."
+                      value={formState.comment}
+                      onChange={(e) =>
+                        setProductForms((prev) => ({
+                          ...prev,
+                          [item.ProductID]: { ...formState, comment: e.target.value },
+                        }))
+                      }
+                      required
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.75rem' }}>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        style={{ padding: '0.5rem 1.25rem', fontSize: '0.9rem' }}
+                        disabled={submittingProductId === item.ProductID}
+                      >
+                        {submittingProductId === item.ProductID ? 'Submitting...' : 'Submit Product Review'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </li>
+            );
+          })}
         </ul>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2rem' }}>
@@ -293,12 +512,12 @@ const OrderDetails: React.FC = () => {
             {order.CouponCode && (
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', color: '#10b981', fontSize: '1.1rem' }}>
                 <span>Discount ({order.CouponCode})</span>
-                <span>-${order.Discount?.toFixed(2)}</span>
+                <span>-{formatINR(order.Discount)}</span>
               </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', fontWeight: 'bold', fontSize: '1.25rem', borderTop: order.CouponCode ? '1px solid var(--border-light)' : '2px solid var(--border-light)', paddingTop: '1rem' }}>
               <span>Total</span>
-              <span>${order.Total ? order.Total.toFixed(2) : '0.00'}</span>
+              <span>{formatINR(order.Total)}</span>
             </div>
             
             {order.Status === 'pending' && (

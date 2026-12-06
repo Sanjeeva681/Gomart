@@ -8,6 +8,7 @@ const AddProduct: React.FC = () => {
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('');
   const [category, setCategory] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -45,7 +46,8 @@ const AddProduct: React.FC = () => {
           description, 
           price: parseFloat(price), 
           stock: parseInt(stock, 10),
-          category 
+          category,
+          image_url: imageUrl.trim()
         }),
       });
 
@@ -56,6 +58,7 @@ const AddProduct: React.FC = () => {
         setPrice('');
         setStock('');
         setCategory('');
+        setImageUrl('');
       } else {
         const data = await response.json();
         setError(data.error || 'Failed to add product');
@@ -99,7 +102,7 @@ const AddProduct: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div className="form-group">
-              <label>Price ($)</label>
+              <label>Price (₹)</label>
               <input 
                 type="number" 
                 step="0.01"
@@ -132,6 +135,17 @@ const AddProduct: React.FC = () => {
               value={category} 
               onChange={(e) => setCategory(e.target.value)} 
               required 
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Image URL (optional)</label>
+            <input 
+              type="url" 
+              className="form-input" 
+              placeholder="https://..."
+              value={imageUrl} 
+              onChange={(e) => setImageUrl(e.target.value)} 
             />
           </div>
 

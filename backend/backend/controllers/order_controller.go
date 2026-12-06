@@ -2,7 +2,9 @@ package controllers
 
 import (
 	"fmt"
+	"math/rand"
 	"strconv"
+	"strings"
 	"time"
 
 	"project/database"
@@ -11,6 +13,30 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v4"
 )
+
+// estimateProductDeliveryTime generates a realistic random delivery date/time based on product category and title.
+func estimateProductDeliveryTime(product models.Product, orderTime time.Time) time.Time {
+	text := strings.ToLower(product.Category + " " + product.Title)
+
+	minDays, maxDays := 2, 5
+	switch {
+	case strings.Contains(text, "grocery") || strings.Contains(text, "food") || strings.Contains(text, "essential"):
+		minDays, maxDays = 1, 2
+	case strings.Contains(text, "laptop") || strings.Contains(text, "macbook") || strings.Contains(text, "television") || strings.Contains(text, "tv") || strings.Contains(text, "appliance"):
+		minDays, maxDays = 3, 6
+	case strings.Contains(text, "mobile") || strings.Contains(text, "phone") || strings.Contains(text, "watch") || strings.Contains(text, "earbud") || strings.Contains(text, "headphone") || strings.Contains(text, "electronics"):
+		minDays, maxDays = 2, 4
+	case strings.Contains(text, "fashion") || strings.Contains(text, "clothing") || strings.Contains(text, "kurti") || strings.Contains(text, "jacket") || strings.Contains(text, "shoe") || strings.Contains(text, "footwear"):
+		minDays, maxDays = 3, 5
+	}
+
+	days := minDays + rand.Intn(maxDays-minDays+1)
+	hour := 10 + rand.Intn(10) // 10:00 AM to 7:00 PM
+	minute := rand.Intn(2) * 30
+
+	target := orderTime.AddDate(0, 0, days)
+	return time.Date(target.Year(), target.Month(), target.Day(), hour, minute, 0, 0, orderTime.Location())
+}
 
 // Input struct
 type OrderInput struct {
@@ -66,6 +92,8 @@ func CreateOrder(c *fiber.Ctx) error {
 
 	var orderItems []models.OrderItem
 	var total float64
+	now := time.Now()
+	var maxExpectedDelivery time.Time
 
 	//Process cart items
 	for _, ci := range cart.Items {
@@ -87,10 +115,16 @@ func CreateOrder(c *fiber.Ctx) error {
 			return c.Status(500).JSON(fiber.Map{"error": "Stock update failed"})
 		}
 
+		expectedAt := estimateProductDeliveryTime(product, now)
+		if maxExpectedDelivery.IsZero() || expectedAt.After(maxExpectedDelivery) {
+			maxExpectedDelivery = expectedAt
+		}
+
 		orderItems = append(orderItems, models.OrderItem{
-			ProductID: ci.ProductID,
-			Quantity:  ci.Quantity,
-			Price:     ci.Price,
+			ProductID:          ci.ProductID,
+			Quantity:           ci.Quantity,
+			Price:              ci.Price,
+			ExpectedDeliveryAt: &expectedAt,
 		})
 
 		total += float64(ci.Quantity) * ci.Price
@@ -120,14 +154,15 @@ func CreateOrder(c *fiber.Ctx) error {
 
 	//Create order
 	order := models.Order{
-		UserID:          userID,
-		Total:           finalTotal,
-		Discount:        discountAmount,
-		CouponCode:      input.CouponCode,
-		Status:          "pending",
-		DeliveryPartner: "Speedy Delivery Co.",
-		DeliveryPhone:   "+1 (555) 123-4567",
-		TrackingStatus:  "Order Placed",
+		UserID:             userID,
+		Total:              finalTotal,
+		Discount:           discountAmount,
+		CouponCode:         input.CouponCode,
+		Status:             "pending",
+		DeliveryPartner:    "Speedy Delivery Co.",
+		DeliveryPhone:      "+1 (555) 123-4567",
+		TrackingStatus:     "Order Placed",
+		ExpectedDeliveryAt: &maxExpectedDelivery,
 	}
 
 	if err := tx.Create(&order).Error; err != nil {
@@ -180,7 +215,7 @@ func CreateOrder(c *fiber.Ctx) error {
 	tx.Commit()
 
 	//Load full order with relations
-	database.DB.Preload("Items").Preload("Payment").First(&order, order.ID)
+	database.DB.Preload("Items.Product").Preload("Payment").First(&order, order.ID)
 
 	return c.Status(201).JSON(fiber.Map{
 		"message": "Order created successfully",

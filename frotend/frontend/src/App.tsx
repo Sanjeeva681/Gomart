@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import AddProduct from './pages/AddProduct';
 import OrderDetails from './pages/OrderDetails';
+import Reviews from './pages/Reviews';
 
 const LogoIcon = () => (
   <svg
@@ -57,6 +58,7 @@ const Navbar = () => {
       </Link>
       <div className="nav-links">
         <Link to="/">Products</Link>
+        <Link to="/reviews">Reviews</Link>
         {user ? (
           <>
             {user.role === 'admin' && <Link to="/add-product">Add Product</Link>}
@@ -87,6 +89,7 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/add-product" element={<AddProduct />} />
+              <Route path="/reviews" element={<Reviews />} />
             </Routes>
           </main>
         </div>

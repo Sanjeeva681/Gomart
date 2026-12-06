@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import StarRating from '../components/StarRating';
+import type { Review } from '../types/review';
+import { formatINR, getProductImage, handleProductImageError } from '../utils/product';
 
 interface Product {
   ProductId: number;
@@ -8,39 +11,14 @@ interface Product {
   description: string;
   price: number;
   stock: number;
+  category?: string;
+  image_url?: string;
 }
-
-const getProductImage = (title: string): string => {
-  const t = (title || '').toLowerCase();
-  if (t.includes('bag') || t.includes('backpack')) {
-    return 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('laptop') || t.includes('macbook') || t.includes('notebook')) {
-    return 'https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('television') || t.includes('tv') || t.includes('screen')) {
-    return 'https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('phone') || t.includes('iphone') || t.includes('mobile') || t.includes('smartphone')) {
-    return 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('tab') || t.includes('ipad') || t.includes('tablet')) {
-    return 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('earbuds') || t.includes('headphone') || t.includes('buds') || t.includes('audio')) {
-    return 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('watch') || t.includes('smartwatch')) {
-    return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80';
-  }
-  if (t.includes('keyboard') || t.includes('keycap')) {
-    return 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=400&q=80';
-  }
-  return 'https://images.unsplash.com/photo-1525909002-1b0570d860d4?auto=format&fit=crop&w=400&q=80';
-};
 
 const Products: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [addingToCart, setAddingToCart] = useState<number | null>(null);
@@ -50,7 +28,10 @@ const Products: React.FC = () => {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const prodRes = await fetch('http://localhost:4000/products');
+        const [prodRes, revRes] = await Promise.all([
+          fetch('http://localhost:4000/products?limit=100'),
+          fetch('http://localhost:4000/reviews?type=product'),
+        ]);
         if (prodRes.ok) {
           const data = await prodRes.json();
           if (Array.isArray(data)) {
@@ -63,6 +44,10 @@ const Products: React.FC = () => {
         } else {
           setError('Failed to load products');
         }
+        if (revRes.ok) {
+          const revData = await revRes.json();
+          setReviews(Array.isArray(revData.reviews) ? revData.reviews : []);
+        }
       } catch (err) { console.error(err);
         setError('Could not connect to backend');
       } finally {
@@ -72,6 +57,17 @@ const Products: React.FC = () => {
 
     fetchProducts();
   }, []);
+
+  const reviewsByProduct = useMemo(() => {
+    const map = new Map<number, Review[]>();
+    for (const review of reviews) {
+      if (!review.product_id) continue;
+      const list = map.get(review.product_id) || [];
+      list.push(review);
+      map.set(review.product_id, list);
+    }
+    return map;
+  }, [reviews]);
 
   const addToCart = async (productId: number) => {
     if (!token) {
@@ -114,6 +110,9 @@ const Products: React.FC = () => {
           Experience lightning-fast shopping powered by Go Fiber on the backend 
           and modern React on the frontend.
         </p>
+        <Link to="/reviews" className="btn-outline-pill" style={{ textDecoration: 'none' }}>
+          See Product &amp; Delivery Partner Reviews &rarr;
+        </Link>
       </section>
 
       {error && <div className="error-message" style={{textAlign: 'center', marginBottom: '2rem'}}>{error}</div>}
@@ -129,14 +128,38 @@ const Products: React.FC = () => {
               <span className="badge">In Stock: {product.stock || '0'}</span>
               <div className="product-image-container">
                 <img 
-                  src={getProductImage(product.title)} 
+                  src={getProductImage(product.image_url, product.title, product.category)} 
                   alt={product.title} 
                   className="product-image" 
+                  onError={(e) => handleProductImageError(e, product.title, product.category)}
                 />
               </div>
               <h3 className="product-title">{product.title}</h3>
               <p className="product-desc">{product.description || 'No description available.'}</p>
-              <div className="product-price">${Number(product.price).toFixed(2)}</div>
+              {(() => {
+                const prodReviews = reviewsByProduct.get(product.ProductId) || [];
+                const avg = prodReviews.length
+                  ? prodReviews.reduce((s, r) => s + r.rating, 0) / prodReviews.length
+                  : 0;
+                return (
+                  <div className="product-rating-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <StarRating rating={avg} size="sm" />
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                        {prodReviews.length > 0 ? `${avg.toFixed(1)} (${prodReviews.length})` : 'No reviews yet'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-link-review"
+                      onClick={() => setSelectedProduct(product)}
+                    >
+                      Reviews
+                    </button>
+                  </div>
+                );
+              })()}
+              <div className="product-price">{formatINR(product.price)}</div>
               
               <button 
                 className="btn btn-primary" 
@@ -154,6 +177,46 @@ const Products: React.FC = () => {
           </div>
         )}
       </section>
+
+      {selectedProduct && (
+        <div className="modal-overlay" onClick={() => setSelectedProduct(null)}>
+          <div className="modal-content" style={{ maxWidth: '620px', maxHeight: '80vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h2 style={{ marginBottom: '0.25rem' }}>{selectedProduct.title}</h2>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Customer Reviews</span>
+              </div>
+              <button className="close-btn" onClick={() => setSelectedProduct(null)}>&times;</button>
+            </div>
+            {(() => {
+              const prodReviews = reviewsByProduct.get(selectedProduct.ProductId) || [];
+              if (prodReviews.length === 0) {
+                return (
+                  <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '1.5rem 0' }}>
+                    No customer reviews yet for this product. Reviews can be submitted after delivery.
+                  </p>
+                );
+              }
+              return (
+                <div className="reviews-list">
+                  {prodReviews.map((review) => (
+                    <div key={review.id} className="review-inline-box">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+                        <strong>{review.reviewer_name}</strong>
+                        <StarRating rating={review.rating} size="sm" />
+                      </div>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.15rem' }}>
+                        {new Date(review.created_at).toLocaleDateString()}
+                      </div>
+                      <p className="review-comment">{review.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

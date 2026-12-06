@@ -15,7 +15,7 @@ var DB *gorm.DB
 func ConnectDb() {
 	dsn := os.Getenv("DB_DSN")
 
-	fmt.Println("Current DSN from env:", dsn)
+	fmt.Println("Connecting to PostgreSQL database...")
 
 	if dsn == "" {
 		log.Fatal("DB_DSN is empty. Check your .env file")
@@ -41,6 +41,7 @@ func ConnectDb() {
 		&models.OrderItem{},
 		&models.Coupon{},
 		&models.Payment{},
+		&models.Review{},
 	)
 
 	fmt.Println("Database connected successfully")
